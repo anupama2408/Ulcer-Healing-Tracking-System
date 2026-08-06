@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Upload Image - UlcerTracker AI</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <a href="dashboard.html" class="navbar-brand">🏥 UlcerTracker AI</a>
+            <ul class="navbar-nav">
+                <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+                <li><a href="upload.html" class="nav-link">Upload Image</a></li>
+                <li id="usernameDisplay" class="nav-link"></li>
+                <li><button class="btn btn-outline" id="logoutBtn">Logout</button></li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="container" style="padding: 2rem 0; max-width: 800px;">
+        <h1 class="mb-2">Upload Ulcer Image</h1>
+        <p style="color: var(--text-muted);" class="mb-3">Upload a photo of your oral ulcer for AI analysis and tracking
+        </p>
+
+        <div class="card">
+            <div id="alertContainer"></div>
+
+            <form id="uploadForm">
+                <div class="form-group">
+                    <label class="form-label">Select Tracking Session</label>
+                    <select class="form-control" id="sessionSelect" required>
+                        <option value="">Loading sessions...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Upload Image</label>
+                    <div class="upload-area" id="uploadArea">
+                        <div id="uploadContent">
+                            <h3>📸 Drag & drop image here</h3>
+                            <p style="color: var(--text-muted);">or click to browse</p>
+                            <input type="file" id="fileInput" accept="image/jpeg,image/jpg,image/png"
+                                style="display: none;">
+                            <button type="button" class="btn btn-outline mt-2"
+                                onclick="document.getElementById('fileInput').click()">
+                                Choose File
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="previewContainer" class="hidden">
+                    <h4 class="mb-1">Image Preview</h4>
+                    <img id="imagePreview"
+                        style="max-width: 100%; border-radius: var(--radius-md); margin-bottom: 1rem;">
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%;" id="uploadBtn">
+                    🚀 Upload & Analyze
+                </button>
+            </form>
+
+            <div id="progressContainer" class="hidden mt-2">
+                <h4>Processing...</h4>
+                <div class="progress">
+                    <div class="progress-bar" id="progressBar" style="width: 0%"></div>
+                </div>
+                <p id="progressText" style="color: var(--text-muted); margin-top: 0.5rem;">Uploading image...</p>
+            </div>
+
+            <div id="resultContainer" class="hidden mt-2">
+                <div id="statusBanner" class="mb-2"
+                    style="padding: 1.5rem; border-radius: var(--radius-md); text-align: center;">
+                    <h2 id="statusMessage" style="margin: 0;"></h2>
+                    <p id="changeText" style="margin: 0.5rem 0 0; font-size: 1.1rem;"></p>
+                </div>
+
+                <h3>📊 Analysis Results</h3>
+                <div class="dashboard-grid mt-2">
+                    <div class="card">
+                        <h5>Ulcer Area</h5>
+                        <h2 id="ulcerArea" style="color: var(--primary-light);">-</h2>
+                        <p style="color: var(--text-muted); margin: 0;">pixels</p>
+                    </div>
+                    <div class="card">
+                        <h5>Coverage</h5>
+                        <h2 id="ulcerPercentage" style="color: var(--secondary-color);">-</h2>
+                        <p style="color: var(--text-muted); margin: 0;">of image</p>
+                    </div>
+                    <div class="card">
+                        <h5>Healing Score</h5>
+                        <h2 id="healingScore" style="color: var(--success-color);">-</h2>
+                        <p style="color: var(--text-muted); margin: 0;">progress</p>
+                    </div>
+                </div>
+
+                <div class="card mt-2">
+                    <h4>⚕️ Precautions & Recommendations</h4>
+                    <ul id="precautionsList" style="margin: 1rem 0; padding-left: 1.5rem; line-height: 1.8;">
+                    </ul>
+                </div>
+
+                <div class="mt-2 d-flex gap-2">
+                    <a href="progress.html" id="viewProgressBtn" class="btn btn-primary">View Full Progress</a>
+                    <button class="btn btn-secondary" onclick="location.reload()">Upload Another</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/auth.js"></script>
+    <script src="js/upload.js"></script>
+    <script>
+        checkAuth();
+
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user'));
+
+        document.getElementById('usernameDisplay').textContent = `👤 ${user.username}`;
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = 'index.html';
+        });
+
+        let selectedFile = null;
+        let currentSessionId = null;
+
+        // Load sessions
+        async function loadSessions() {
+            try {
+                const response = await fetch('http://localhost:5000/api/sessions', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                const data = await response.json();
+                const sessions = data.sessions;
+
+                const select = document.getElementById('sessionSelect');
+                if (sessions.length === 0) {
+                    select.innerHTML = '<option value="">No sessions found - create one first</option>';
+                } else {
+                    select.innerHTML = '<option value="">Select a session</option>' +
+                        sessions.map(s => `<option value="${s.id}">${s.session_name}</option>`).join('');
+                }
+            } catch (error) {
+                console.error('Error loading sessions:', error);
+            }
+        }
+
+        // File upload handling
+        const fileInput = document.getElementById('fileInput');
+        const uploadArea = document.getElementById('uploadArea');
+        const previewContainer = document.getElementById('previewContainer');
+        const imagePreview = document.getElementById('imagePreview');
+
+        uploadArea.addEventListener('click', () => fileInput.click());
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('dragover');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('dragover');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            if (!file.type.match('image/(jpeg|jpg|png)')) {
+                alert('Please select a valid image file (JPG, JPEG, or PNG)');
+                return;
+            }
+
+            selectedFile = file;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                imagePreview.src = e.target.result;
+                previewContainer.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Form submission
+        document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const sessionId = document.getElementById('sessionSelect').value;
+            if (!sessionId) {
+                alert('Please select a session');
+                return;
+            }
+
+            if (!selectedFile) {
+                alert('Please select an image');
+                return;
+            }
+
+            currentSessionId = sessionId;
+            const formData = new FormData();
+            formData.append('image', selectedFile);
+            formData.append('session_id', sessionId);
+
+            const uploadBtn = document.getElementById('uploadBtn');
+            const progressContainer = document.getElementById('progressContainer');
+            const alertContainer = document.getElementById('alertContainer');
+
+            uploadBtn.disabled = true;
+            progressContainer.classList.remove('hidden');
+
+            try {
+                document.getElementById('progressBar').style.width = '30%';
+                document.getElementById('progressText').textContent = 'Uploading image...';
+
+                const response = await fetch('http://localhost:5000/api/upload', {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    body: formData
+                });
+
+                document.getElementById('progressBar').style.width = '70%';
+                document.getElementById('progressText').textContent = 'AI analysis in progress...';
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    document.getElementById('progressBar').style.width = '100%';
+                    document.getElementById('progressText').textContent = 'Complete!';
+
+                    setTimeout(() => {
+                        progressContainer.classList.add('hidden');
+                        displayResults(data);
+                    }, 500);
+                } else {
+                    alertContainer.innerHTML = `<div class="alert alert-danger">❌ ${data.error}</div>`;
+                    uploadBtn.disabled = false;
+                    progressContainer.classList.add('hidden');
+                }
+            } catch (error) {
+                alertContainer.innerHTML = '<div class="alert alert-danger">❌ Upload failed. Check if backend server is running.</div>';
+                uploadBtn.disabled = false;
+                progressContainer.classList.add('hidden');
+            }
+        });
+
+        function displayResults(data) {
+            // Display metrics
+            document.getElementById('ulcerArea').textContent = data.metrics.ulcer_area_pixels.toLocaleString();
+            document.getElementById('ulcerPercentage').textContent = data.metrics.ulcer_percentage.toFixed(2) + '%';
+            document.getElementById('healingScore').textContent = (data.image.healing_score || 0).toFixed(1) + '%';
+            document.getElementById('viewProgressBtn').href = `progress.html?id=${currentSessionId}`;
+
+            // Display status banner with appropriate styling
+            const statusBanner = document.getElementById('statusBanner');
+            const statusMessage = document.getElementById('statusMessage');
+            const changeText = document.getElementById('changeText');
+
+            statusMessage.textContent = data.status_message;
+
+            if (data.change_from_previous) {
+                changeText.textContent = `Change from previous: ${data.change_from_previous}`;
+                changeText.style.display = 'block';
+            } else {
+                changeText.style.display = 'none';
+            }
+
+            // Color code based on status
+            if (data.status === 'healing') {
+                statusBanner.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+                statusBanner.style.color = 'white';
+                statusMessage.innerHTML = '🎉 ' + data.status_message;
+            } else if (data.status === 'stable') {
+                statusBanner.style.background = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)';
+                statusBanner.style.color = 'white';
+                statusMessage.innerHTML = '⏸️ ' + data.status_message;
+            } else if (data.status === 'growing') {
+                statusBanner.style.background = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
+                statusBanner.style.color = 'white';
+                statusMessage.innerHTML = '⚠️ ' + data.status_message;
+            } else { // baseline
+                statusBanner.style.background = 'linear-gradient(135deg, #6366f1 0%, #4f46e5 100%)';
+                statusBanner.style.color = 'white';
+                statusMessage.innerHTML = '📌 ' + data.status_message;
+            }
+
+            // Display precautions
+            const precautionsList = document.getElementById('precautionsList');
+            precautionsList.innerHTML = data.precautions.map(precaution =>
+                `<li style="margin-bottom: 0.5rem;">${precaution}</li>`
+            ).join('');
+
+            document.getElementById('resultContainer').classList.remove('hidden');
+            document.getElementById('uploadForm').classList.add('hidden');
+        }
+
+        loadSessions();
+    </script>
+</body>
+
+</html>

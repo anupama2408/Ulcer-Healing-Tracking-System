@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Ulcer Images - UlcerTracker AI</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        .image-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+
+        .image-card {
+            background: var(--card-bg);
+            border-radius: var(--radius-lg);
+            padding: 1.5rem;
+            box-shadow: var(--shadow-md);
+        }
+
+        .image-card img {
+            width: 100%;
+            border-radius: var(--radius-md);
+            border: 3px solid var(--primary-color);
+            margin-bottom: 1rem;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 0.5rem 1rem;
+            border-radius: var(--radius-sm);
+            font-weight: 600;
+            margin-bottom: 1rem;
+        }
+
+        .status-healing {
+            background: var(--success-color);
+        }
+
+        .status-stable {
+            background: var(--warning-color);
+        }
+
+        .status-growing {
+            background: var(--danger-color);
+        }
+
+        .status-baseline {
+            background: var(--secondary-color);
+        }
+    </style>
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <a href="dashboard.html" class="navbar-brand">🏥 UlcerTracker AI</a>
+            <ul class="navbar-nav">
+                <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+                <li><a href="upload.html" class="nav-link">Upload Image</a></li>
+                <li id="usernameDisplay" class="nav-link"></li>
+                <li><button class="btn btn-outline" id="logoutBtn">Logout</button></li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="container" style="padding: 2rem 0;">
+        <h1>🔍 Enhanced Ulcer Visualization</h1>
+        <p style="color: var(--text-muted); margin-bottom: 2rem;">
+            All your uploaded images with AI-enhanced visualization showing circles, contours, and healing indicators.
+        </p>
+
+        <div id="loadingMessage">
+            <div class="card text-center">
+                <h3>Loading your images...</h3>
+            </div>
+        </div>
+
+        <div id="imagesContainer" class="image-grid" style="display: none;"></div>
+
+        <div id="noImagesMessage" style="display: none;">
+            <div class="card text-center">
+                <h3>No images found</h3>
+                <p style="color: var(--text-muted);">Upload some images first to see the enhanced visualization!</p>
+                <a href="upload.html" class="btn btn-primary mt-2">Upload Image</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/auth.js"></script>
+    <script>
+        checkAuth();
+
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+
+        if (!token || !user.username) {
+            alert('Please log in to view your images');
+            window.location.href = 'login.html';
+        }
+
+        document.getElementById('usernameDisplay').textContent = `👤 ${user.username}`;
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = 'index.html';
+        });
+
+        async function loadAllImages() {
+            try {
+                // Get all sessions
+                const sessionsResponse = await fetch('http://localhost:5000/api/sessions', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!sessionsResponse.ok) {
+                    throw new Error('Failed to fetch sessions - please log in again');
+                }
+
+                const sessionsData = await sessionsResponse.json();
+                const sessions = sessionsData.sessions;
+
+                if (sessions.length === 0) {
+                    document.getElementById('loadingMessage').style.display = 'none';
+                    document.getElementById('noImagesMessage').style.display = 'block';
+                    return;
+                }
+
+                // Fetch images list per session (use sessions/<id>/images to get JSON, not binary)
+                const allImages = [];
+                for (const session of sessions) {
+                    const imagesResponse = await fetch(`http://localhost:5000/api/sessions/${session.id}/images`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+
+                    if (imagesResponse.ok) {
+                        const imagesData = await imagesResponse.json();
+                        const images = (imagesData.images || []).map(img => ({
+                            ...img,
+                            session_name: session.session_name
+                        }));
+                        allImages.push(...images);
+                    }
+                }
+
+                if (allImages.length === 0) {
+                    document.getElementById('loadingMessage').style.display = 'none';
+                    document.getElementById('noImagesMessage').style.display = 'block';
+                    return;
+                }
+
+                displayImages(allImages);
+
+            } catch (error) {
+                console.error('Error loading images:', error);
+                alert(`Error: ${error.message}\n\nPlease try logging in again.`);
+                window.location.href = 'login.html';
+            }
+        }
+
+        function displayImages(images) {
+            const container = document.getElementById('imagesContainer');
+
+            // Sort by upload date, newest first
+            images.sort((a, b) => new Date(b.upload_date) - new Date(a.upload_date));
+
+            const token = localStorage.getItem('token') || '';
+            const tokenParam = token ? '&token=' + encodeURIComponent(token) : '';
+            container.innerHTML = images.map((img, index) => {
+                const date = new Date(img.upload_date).toLocaleString();
+                const imageUrl = `http://localhost:5000/api/images/${img.id}?type=segmentation${tokenParam}`;
+
+                return `
+                    <div class="image-card">
+                        <h4>${img.session_name} - Image ${images.length - index}</h4>
+                        <p style="color: var(--text-muted); font-size: 0.9rem;">${date}</p>
+                        <img src="${imageUrl}" alt="Enhanced segmentation" onerror="var t=this; if(!t.dataset.tried){ t.dataset.tried=1; t.src='http://localhost:5000/api/images/${img.id}?type=original${tokenParam}'; } else { t.onerror=null; t.src='data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22><rect width=%22400%22 height=%22300%22 fill=%22%23ddd%22/><text x=%2250%%22 y=%2250%%22 text-anchor=%22middle%22 fill=%22%23666%22>Image not available</text></svg>'; }">
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                            <div>
+                                <strong>Area:</strong><br>
+                                ${img.ulcer_area_pixels.toLocaleString()} px
+                            </div>
+                            <div>
+                                <strong>Healing:</strong><br>
+                                ${(img.healing_score || 0).toFixed(1)}%
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            document.getElementById('loadingMessage').style.display = 'none';
+            container.style.display = 'grid';
+        }
+
+        loadAllImages();
+    </script>
+</body>
+
+</html>

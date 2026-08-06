@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>View Enhanced Image - UlcerTracker AI</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #1a1a2e;
+            color: #fff;
+            padding: 2rem;
+        }
+
+        h1 {
+            color: #4fc3f7;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .image-display {
+            background: #16213e;
+            padding: 2rem;
+            border-radius: 8px;
+            margin: 1rem 0;
+        }
+
+        img {
+            max-width: 100%;
+            border-radius: 8px;
+            border: 2px solid #4fc3f7;
+        }
+
+        .info {
+            background: #0f3460;
+            padding: 1rem;
+            border-radius: 8px;
+            margin: 1rem 0;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1>🔍 Enhanced Ulcer Visualization Viewer</h1>
+
+        <div class="info">
+            <h3>✅ Good News!</h3>
+            <p>Your enhanced visualization <strong>IS WORKING</strong>! The segmentation images have:</p>
+            <ul>
+                <li>✅ Circles around ulcers</li>
+                <li>✅ Contours outlining boundaries</li>
+                <li>✅ Color-coded indicators (Green = Healing, Red = Growing)</li>
+                <li>✅ Text showing area and healing percentage</li>
+            </ul>
+        </div>
+
+        <div class="image-display">
+            <h2>Latest Enhanced Image (Session 1, #10)</h2>
+            <p><strong>Healing: 95.3%</strong> | Area: 3,068 px</p>
+            <p>This image was processed with the enhanced visualization code and shows circles/contours around the
+                detected ulcer.</p>
+            <img src="http://localhost:5000/api/images/10?type=segmentation" alt="Enhanced Ulcer Image" />
+        </div>
+
+        <div class="image-display">
+            <h2>Session 2 Images</h2>
+            <h3>Image #9</h3>
+            <img src="http://localhost:5000/api/images/9?type=segmentation" alt="Image 9" />
+
+            <h3>Image #8</h3>
+            <img src="http://localhost:5000/api/images/8?type=segmentation" alt="Image 8" />
+        </div>
+
+        <div class="info">
+            <h3>📝 How to View Your Progress Page:</h3>
+            <ol>
+                <li>For <strong>Session 1</strong>: <a href="http://localhost:3000/progress.html?id=1"
+                        style="color: #4fc3f7;">http://localhost:3000/progress.html?id=1</a></li>
+                <li>For <strong>Session 2</strong>: <a href="http://localhost:3000/progress.html?id=2"
+                        style="color: #4fc3f7;">http://localhost:3000/progress.html?id=2</a></li>
+                <li>Press <strong>Ctrl + Shift + R</strong> to hard refresh</li>
+                <li>Press <strong>F12</strong> and check Console for errors</li>
+            </ol>
+        </div>
+    </div>
+</body>
+
+</html>

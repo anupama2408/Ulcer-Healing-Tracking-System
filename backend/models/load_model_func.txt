@@ -1,0 +1,28 @@
+
+
+def load_model(model_path, device='cpu'):
+    """Load pre-trained HF-UNet model"""
+    model = HFUNet(num_classes=1, input_channels=3)
+    
+    try:
+        checkpoint = torch.load(model_path, map_location=device)
+        
+        if isinstance(checkpoint, dict):
+            if 'model_state_dict' in checkpoint:
+                model.load_state_dict(checkpoint['model_state_dict'])
+            elif 'state_dict' in checkpoint:
+                model.load_state_dict(checkpoint['state_dict'])
+            else:
+                model.load_state_dict(checkpoint)
+        else:
+            model.load_state_dict(checkpoint)
+            
+        print("✅ Successfully loaded checkpoint weights!")
+        
+    except Exception as e:
+        print(f"Error loading checkpoint: {e}")
+        print("Initializing model with random weights...")
+    
+    model.to(device)
+    model.eval()
+    return model

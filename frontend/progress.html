@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Healing Progress - UlcerTracker AI</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <a href="dashboard.html" class="navbar-brand">🏥 UlcerTracker AI</a>
+            <ul class="navbar-nav">
+                <li><a href="dashboard.html" class="nav-link">Dashboard</a></li>
+                <li><a href="upload.html" class="nav-link">Upload Image</a></li>
+                <li id="usernameDisplay" class="nav-link"></li>
+                <li><button class="btn btn-outline" id="logoutBtn">Logout</button></li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="container" style="padding: 2rem 0;">
+        <div class="d-flex justify-between align-center mb-2">
+            <h1 id="sessionTitle">Healing Progress</h1>
+            <a href="upload.html" class="btn btn-primary">📸 Add Image</a>
+        </div>
+
+        <!-- Alerts -->
+        <div id="alertsContainer"></div>
+
+        <!-- Progress Stats -->
+        <div class="dashboard-grid">
+            <div class="card stat-card">
+                <div class="stat-icon" style="background: linear-gradient(135deg, var(--success-color), #059669);">📈
+                </div>
+                <div class="stat-content">
+                    <h3 id="currentHealing">-%</h3>
+                    <p>Current Healing</p>
+                </div>
+            </div>
+
+            <div class="card stat-card">
+                <div class="stat-icon" style="background: linear-gradient(135deg, var(--info-color), #2563EB);">⏱️</div>
+                <div class="stat-content">
+                    <h3 id="totalDays">-</h3>
+                    <p>Days Tracked</p>
+                </div>
+            </div>
+
+            <div class="card stat-card">
+                <div class="stat-icon"
+                    style="background: linear-gradient(135deg, var(--secondary-color), var(--secondary-dark));">🎯</div>
+                <div class="stat-content">
+                    <h3 id="healingRate">-%</h3>
+                    <p>Avg. Rate/Day</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="card mt-3">
+            <h3 class="mb-2">📊 Healing Timeline</h3>
+            <canvas id="healingChart"></canvas>
+        </div>
+
+        <!-- Images Gallery -->
+        <div class="mt-3">
+            <h3 class="mb-2">📷 Image History</h3>
+            <div id="imagesGallery"></div>
+        </div>
+    </div>
+
+    <script src="js/auth.js"></script>
+    <script>
+        checkAuth();
+
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+
+        if (user && user.username) {
+            document.getElementById('usernameDisplay').textContent = `👤 ${user.username}`;
+        }
+
+        document.getElementById('logoutBtn').addEventListener('click', () => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = 'index.html';
+        });
+
+        // Get session ID from URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const sessionId = urlParams.get('id');
+
+        if (!sessionId) {
+            alert('No session selected');
+            window.location.href = 'dashboard.html';
+        }
+
+        let healingChart = null;
+
+        async function loadProgress() {
+            try {
+                // Fetch progress data
+                const progressResponse = await fetch(`http://localhost:5000/api/progress/${sessionId}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!progressResponse.ok) {
+                    const text = await progressResponse.text();
+                    let errMsg = `Progress API failed: ${progressResponse.status} ${progressResponse.statusText}`;
+                    try { const j = JSON.parse(text); if (j.error) errMsg += ' - ' + j.error; } catch (_) { }
+                    throw new Error(errMsg);
+                }
+                const progressData = await progressResponse.json();
+                console.log('Progress data:', progressData);
+
+                // Fetch alerts
+                const alertsResponse = await fetch(`http://localhost:5000/api/alerts/${sessionId}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!alertsResponse.ok) {
+                    const text = await alertsResponse.text();
+                    let errMsg = `Alerts API failed: ${alertsResponse.status} ${alertsResponse.statusText}`;
+                    try { const j = JSON.parse(text); if (j.error) errMsg += ' - ' + j.error; } catch (_) { }
+                    throw new Error(errMsg);
+                }
+                const alertsData = await alertsResponse.json();
+                console.log('Alerts data:', alertsData);
+
+                // Fetch images list (session-scoped endpoint to avoid conflict with single-image file endpoint)
+                const imagesResponse = await fetch(`http://localhost:5000/api/sessions/${sessionId}/images`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                if (!imagesResponse.ok) {
+                    const text = await imagesResponse.text();
+                    let errMsg = `Images API failed: ${imagesResponse.status} ${imagesResponse.statusText}`;
+                    try { const j = JSON.parse(text); if (j.error) errMsg += ' - ' + j.error; } catch (_) { }
+                    throw new Error(errMsg);
+                }
+                const imagesData = await imagesResponse.json();
+                console.log('Images data:', imagesData);
+
+                displayProgress(progressData);
+                displayAlerts(alertsData.alerts || []);
+                displayImages(imagesData.images || []);
+            } catch (error) {
+                console.error('Error loading progress:', error);
+                alert('Error loading progress data: ' + (error.message || 'Please check console for details.'));
+            }
+        }
+
+        function displayProgress(data) {
+            if (!data.session) return;
+            document.getElementById('sessionTitle').textContent = data.session.session_name || 'Healing Progress';
+
+            if (!data.progress) {
+                document.getElementById('currentHealing').textContent = '-%';
+                document.getElementById('totalDays').textContent = '-';
+                document.getElementById('healingRate').textContent = '-%';
+                return;
+            }
+
+            const progress = data.progress;
+            document.getElementById('currentHealing').textContent = progress.current_healing_percentage.toFixed(1) + '%';
+            document.getElementById('totalDays').textContent = progress.total_days + ' days';
+            document.getElementById('healingRate').textContent = progress.average_healing_rate.toFixed(2) + '%';
+
+            if (progress.healing_timeline && progress.healing_timeline.length) {
+                createHealingChart(progress.healing_timeline);
+            }
+        }
+
+        function createHealingChart(timeline) {
+            const ctx = document.getElementById('healingChart').getContext('2d');
+
+            const labels = timeline.map(item => new Date(item.date).toLocaleDateString());
+            const healingData = timeline.map(item => item.healing_percentage);
+            const areaData = timeline.map(item => item.area);
+
+            if (healingChart) {
+                healingChart.destroy();
+            }
+
+            healingChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Healing %',
+                        data: healingData,
+                        borderColor: '#10B981',
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        tension: 0.4,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: {
+                            labels: { color: '#F1F5F9' }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            max: 100,
+                            ticks: { color: '#CBD5E1' },
+                            grid: { color: '#334155' }
+                        },
+                        x: {
+                            ticks: { color: '#CBD5E1' },
+                            grid: { color: '#334155' }
+                        }
+                    }
+                }
+            });
+        }
+
+        function displayAlerts(alerts) {
+            const container = document.getElementById('alertsContainer');
+
+            if (!alerts || alerts.length === 0) {
+                return;
+            }
+
+            const unreadAlerts = alerts.filter(a => !a.is_read);
+
+            container.innerHTML = unreadAlerts.map(alert => {
+                const alertClass = alert.alert_type === 'growth' ? 'alert-danger' :
+                    alert.alert_type === 'slow_healing' ? 'alert-warning' : 'alert-info';
+                return `
+                    <div class="${alertClass} alert">
+                        <strong>⚠️ ${alert.alert_type.replace('_', ' ').toUpperCase()}</strong>
+                        <br>${alert.message}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function displayImages(images) {
+            const container = document.getElementById('imagesGallery');
+
+            if (!images || images.length === 0) {
+                container.innerHTML = '<div class="card text-center"><p style="color: var(--text-muted);">No images yet</p></div>';
+                return;
+            }
+
+            container.innerHTML = `
+                <div class="dashboard-grid">
+                    ${images.map((img, index) => {
+                // Calculate healing comparison
+                let healingBadge = '';
+                let comparisonText = '';
+
+                if (index > 0) {
+                    const prevImg = images[index - 1];
+                    const areaChange = prevImg.ulcer_area_pixels - img.ulcer_area_pixels;
+                    const percentChange = ((areaChange / prevImg.ulcer_area_pixels) * 100);
+
+                    if (areaChange > 0) {
+                        // Healing - area decreased
+                        healingBadge = '<span style="background: var(--success-color); color: white; padding: 0.25rem 0.5rem; border-radius: var(--radius-sm); font-size: 0.75rem; font-weight: 600;">✅ Healing</span>';
+                        comparisonText = `<p style="margin: 0.5rem 0 0 0; color: var(--success-color); font-size: 0.875rem;">
+                                    <strong>↓ ${Math.abs(percentChange).toFixed(1)}%</strong> from previous (${Math.abs(areaChange)} px)
+                                </p>`;
+                    } else if (areaChange < 0) {
+                        // Growing - area increased
+                        healingBadge = '<span style="background: var(--danger-color); color: white; padding: 0.25rem 0.5rem; border-radius: var(--radius-sm); font-size: 0.75rem; font-weight: 600;">⚠️ Growing</span>';
+                        comparisonText = `<p style="margin: 0.5rem 0 0 0; color: var(--danger-color); font-size: 0.875rem;">
+                                    <strong>↑ ${Math.abs(percentChange).toFixed(1)}%</strong> from previous (+${Math.abs(areaChange)} px)
+                                </p>`;
+                    } else {
+                        // No change
+                        healingBadge = '<span style="background: var(--info-color); color: white; padding: 0.25rem 0.5rem; border-radius: var(--radius-sm); font-size: 0.75rem; font-weight: 600;">➡️ Stable</span>';
+                        comparisonText = `<p style="margin: 0.5rem 0 0 0; color: var(--text-muted); font-size: 0.875rem;">
+                                    No change from previous
+                                </p>`;
+                    }
+                } else {
+                    healingBadge = '<span style="background: var(--secondary-color); color: white; padding: 0.25rem 0.5rem; border-radius: var(--radius-sm); font-size: 0.75rem; font-weight: 600;">📌 Baseline</span>';
+                }
+
+                return `
+                        <div class="card">
+                            <div class="d-flex justify-between align-center mb-1">
+                                <h5>Day ${index + 1}</h5>
+                                <span style="color: var(--text-muted); font-size: 0.875rem;">
+                                    ${new Date(img.upload_date).toLocaleDateString()}
+                                </span>
+                            </div>
+                            <div style="margin-bottom: 0.5rem;">
+                                ${healingBadge}
+                            </div>
+                            <img src="http://localhost:5000/api/images/${img.id}?type=segmentation&token=${encodeURIComponent(token || '')}" 
+                                 style="width: 100%; border-radius: var(--radius-md); margin-bottom: 1rem; border: 2px solid ${index > 0 ? (images[index - 1].ulcer_area_pixels > img.ulcer_area_pixels ? 'var(--success-color)' : 'var(--danger-color)') : 'var(--secondary-color)'};"
+                                 onerror="this.src='http://localhost:5000/api/images/${img.id}?type=original&token=${encodeURIComponent(token || '')}'">
+                            <div class="d-flex justify-between">
+                                <div>
+                                    <p style="margin: 0; color: var(--text-muted); font-size: 0.875rem;">Area</p>
+                                    <strong>${img.ulcer_area_pixels} px</strong>
+                                </div>
+                                <div>
+                                    <p style="margin: 0; color: var(--text-muted); font-size: 0.875rem;">Healing</p>
+                                    <strong style="color: var(--success-color);">${(img.healing_score || 0).toFixed(1)}%</strong>
+                                </div>
+                            </div>
+                            ${comparisonText}
+                        </div>
+                    `;
+            }).join('')}
+                </div>
+            `;
+        }
+
+        loadProgress();
+    </script>
+</body>
+
+</html>
