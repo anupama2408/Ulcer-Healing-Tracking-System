@@ -1,0 +1,28 @@
+## Quick Test: View Enhanced Images Directly
+
+Open this URL in your browser to see the enhanced images WITHOUT the progress page:
+
+**http://localhost:3000/see_enhanced.html**
+
+This will show you the images with circles/contours directly from the uploads folder.
+
+---
+
+## Debug the Progress Page Error
+
+To see what error is happening:
+
+1. While on the progress page (localhost:3000/progress.html?id=2)
+2. Press **F12** on your keyboard
+3. Click the **Console** tab at the top
+4. Look for red error messages
+5. Take a screenshot and share it
+
+---
+
+## Quick Summary
+
+✅ **Enhanced visualization IS working** - I verified the actual image files have circles, contours, and text
+❌ **Progress page has an API error** - Need to see browser console to diagnose
+
+**Next step:** Open http://localhost:3000/see_enhanced.html to see proof it's working!
